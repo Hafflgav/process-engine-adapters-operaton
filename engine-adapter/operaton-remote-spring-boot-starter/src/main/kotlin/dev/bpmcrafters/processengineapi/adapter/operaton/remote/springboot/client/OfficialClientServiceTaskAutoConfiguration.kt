@@ -4,11 +4,14 @@ import dev.bpmcrafters.processengineapi.adapter.operaton.remote.springboot.Opera
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.springboot.OperatonRemoteAdapterProperties
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.springboot.OperatonRemoteAdapterProperties.ExternalServiceTaskDeliveryStrategy.REMOTE_SUBSCRIBED
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.springboot.ConditionalOnServiceTaskDeliveryStrategy
+import dev.bpmcrafters.processengineapi.adapter.operaton.remote.springboot.registerParticipant
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.completion.FailureRetrySupplier
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.completion.OfficialClientServiceTaskCompletionApiImpl
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.delivery.subscribe.SubscribingServiceTaskDelivery
 import dev.bpmcrafters.processengineapi.impl.task.ObservedServiceTaskCompletionApi
 import dev.bpmcrafters.processengineapi.impl.task.SubscriptionRepository
+import dev.bpmcrafters.processengineapi.lifecycle.ProcessApplicationLifecycle
+import dev.bpmcrafters.processengineapi.lifecycle.ProcessApplicationPhase
 import dev.bpmcrafters.processengineapi.task.ServiceTaskCompletionApi
 import dev.bpmcrafters.processengineapi.task.TaskExecutionObserver
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -46,18 +49,21 @@ class OfficialClientServiceTaskAutoConfiguration {
     return ExternalTaskServiceImpl(externalTaskClient.topicSubscriptionManager.engineClient)
   }
 
-  @Bean(name = ["operaton-remote-service-task-delivery"], initMethod = "subscribe", destroyMethod = "unsubscribe")
+  @Bean(name = ["operaton-remote-service-task-delivery"], destroyMethod = "unsubscribe")
   fun subscribingClientExternalTaskDelivery(
     subscriptionRepository: SubscriptionRepository,
     externalTaskClient: ExternalTaskClient,
-    adapterProperties: OperatonRemoteAdapterProperties
+    adapterProperties: OperatonRemoteAdapterProperties,
+    lifecycle: ProcessApplicationLifecycle
   ) = SubscribingServiceTaskDelivery(
     subscriptionRepository = subscriptionRepository,
     lockDurationInSeconds = adapterProperties.serviceTasks.lockTimeInSeconds,
     externalTaskClient = externalTaskClient,
     retryTimeoutInSeconds = adapterProperties.serviceTasks.retryTimeoutInSeconds,
     retries = adapterProperties.serviceTasks.retries
-  )
+  ).also { delivery ->
+    lifecycle.registerParticipant(ProcessApplicationPhase.RUNNING) { delivery.subscribe() }
+  }
 
   @Bean("operaton-remote-service-task-completion-api")
   @Qualifier("operaton-remote-service-task-completion-api")
