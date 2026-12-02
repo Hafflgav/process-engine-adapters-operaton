@@ -2,6 +2,7 @@ package dev.bpmcrafters.processengineapi.adapter.operaton.embedded.task.delivery
 
 import dev.bpmcrafters.processengineapi.CommonRestrictions
 import dev.bpmcrafters.processengineapi.adapter.operaton.common.threading.withThreadContextClassLoader
+import dev.bpmcrafters.processengineapi.adapter.operaton.common.task.ExternalTaskNotFoundException
 import dev.bpmcrafters.processengineapi.adapter.operaton.embedded.task.delivery.ExternalServiceTaskDelivery
 import dev.bpmcrafters.processengineapi.adapter.operaton.embedded.task.delivery.pull.EmbeddedPullServiceTaskDeliveryMetrics.DropReason.EXPIRED_WHILE_IN_QUEUE
 import dev.bpmcrafters.processengineapi.adapter.operaton.embedded.task.delivery.pull.EmbeddedPullServiceTaskDeliveryMetrics.DropReason.NO_MATCHING_SUBSCRIPTIONS
@@ -149,6 +150,10 @@ class EmbeddedPullServiceTaskDelivery(
           }
           metrics.incrementCompletedTasksCounter(lockedTask.topicName!!)
         } catch (e: Throwable) {
+          val taskId = lockedTask.id
+          if (ExternalTaskNotFoundException.matches(e, taskId)) {
+            return@Callable
+          }
           val jobRetries: Int = lockedTask.retries?.minus(1) ?: retries
           val failureMessage = "PROCESS-ENGINE-OPERATON-EMBEDDED-033: failing delivering task ${lockedTask.id}: ${e.message}"
           if (jobRetries > 0) logger.warn(e) { failureMessage } else logger.error(e) { failureMessage }

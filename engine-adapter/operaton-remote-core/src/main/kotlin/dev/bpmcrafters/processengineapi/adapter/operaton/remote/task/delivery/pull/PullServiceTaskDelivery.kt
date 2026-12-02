@@ -2,6 +2,7 @@ package dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.delivery.p
 
 import dev.bpmcrafters.processengineapi.CommonRestrictions
 import dev.bpmcrafters.processengineapi.adapter.operaton.common.threading.withThreadContextClassLoader
+import dev.bpmcrafters.processengineapi.adapter.operaton.common.task.ExternalTaskNotFoundException
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.process.ProcessDefinitionMetaDataResolver
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.delivery.RefreshableDelivery
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.delivery.ServiceTaskDelivery
@@ -135,6 +136,10 @@ class PullServiceTaskDelivery(
         logger.debug { "PROCESS-ENGINE-OPERATON-REMOTE-032: successfully delivered service task ${lockedTask.id}." }
         metrics.incrementCompletedTasksCounter(lockedTask.topicName!!)
       } catch (e: Exception) {
+        val taskId = lockedTask.id!!
+        if (ExternalTaskNotFoundException.matches(e, taskId)) {
+          return@Callable
+        }
         val jobRetries: Int = lockedTask.retries?.minus(1) ?: retries
         val failureMessage = "PROCESS-ENGINE-OPERATON-REMOTE-033: failing delivering task ${lockedTask.id}: ${e.message}"
         if (jobRetries > 0) logger.warn(e) { failureMessage } else logger.error(e) { failureMessage }
@@ -162,7 +167,6 @@ class PullServiceTaskDelivery(
   internal fun toTaskInformation(lockedTask: LockedExternalTaskDto) = lockedTask.toTaskInformation(processDefinitionMetaDataResolver)
 
   internal fun cleanUpTerminatedTasks() {
-    // TODO Implement metrics
     // retrieve external tasks locked for configured worker id
     val stillLockedTasksResult = externalTaskApiClient.queryExternalTasks(
       null,
