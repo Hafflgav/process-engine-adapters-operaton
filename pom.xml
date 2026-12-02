@@ -5,7 +5,7 @@
   <parent>
     <groupId>dev.bpm-crafters.maven.parent</groupId>
     <artifactId>maven-parent</artifactId>
-    <version>2026.11.2</version>
+    <version>2026.11.3</version>
     <relativePath/>
   </parent>
 
@@ -31,7 +31,7 @@
     <assertj.version>3.27.7</assertj.version>
     <junit5.version>5.13.3</junit5.version>
     <jgiven.version>2.0.2</jgiven.version>
-    <awaitility.version>4.3.0</awaitility.version>
+    <awaitility.version>4.4.0</awaitility.version>
     <mockk.version>1.14.12</mockk.version>
     <logback.version>1.6.8</logback.version>
   </properties>
@@ -81,10 +81,8 @@
       </dependency>
       <dependency>
         <groupId>io.toolisticon.spring</groupId>
-        <artifactId>spring-boot-support-bom</artifactId>
-        <version>1.0.1</version>
-        <type>pom</type>
-        <scope>import</scope>
+        <artifactId>spring-boot-conditions</artifactId>
+        <version>2.0.0</version>
       </dependency>
 
       <dependency>
