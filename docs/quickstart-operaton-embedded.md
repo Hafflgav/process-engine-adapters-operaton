@@ -22,6 +22,9 @@ First of all, add the corresponding adapter and an embedded Operaton starter to 
 </dependencies>
 ```
 
+Declare `org.springframework.boot:spring-boot-starter-validation` in your application if you use Bean Validation.
+The adapter declares it as an optional dependency.
+
 ## Spring Boot 4
 
 The adapter starter and the Operaton 2.x starters require Spring Boot 4. Runnable examples are available in

@@ -4,12 +4,10 @@ import dev.bpmcrafters.processengineapi.adapter.operaton.embedded.springboot.Ope
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.DeprecatedConfigurationProperty
 import org.springframework.boot.context.properties.NestedConfigurationProperty
-import org.springframework.validation.annotation.Validated
 
 import java.time.Duration
 
 @ConfigurationProperties(prefix = DEFAULT_PREFIX)
-@Validated
 class OperatonEmbeddedAdapterProperties(
   /**
    * Flag, controlling if the Operaton adapter is active.
