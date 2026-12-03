@@ -1,12 +1,14 @@
 package dev.bpmcrafters.processengineapi.adapter.operaton.embedded.task.completion
 
 import dev.bpmcrafters.processengineapi.Empty
+import dev.bpmcrafters.processengineapi.adapter.operaton.common.task.ExternalTaskCommandExecutor
 import dev.bpmcrafters.processengineapi.adapter.operaton.common.threading.withThreadContextClassLoader
 import dev.bpmcrafters.processengineapi.adapter.operaton.embedded.shared.EngineCommandExecutor
 import dev.bpmcrafters.processengineapi.impl.task.SubscriptionRepository
 import dev.bpmcrafters.processengineapi.task.*
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.operaton.bpm.engine.ExternalTaskService
+import org.operaton.bpm.engine.exception.NotFoundException
 import java.util.concurrent.CompletableFuture
 
 private val logger = KotlinLogging.logger {}
@@ -22,15 +24,26 @@ class OperatonServiceTaskCompletionApiImpl(
   private val commandExecutor: EngineCommandExecutor
 ) : ServiceTaskCompletionApi {
 
+  private val externalTaskCommandExecutor = ExternalTaskCommandExecutor(
+    subscriptionRepository,
+    failureRetrySupplier::clear
+  ) { failure, _ ->
+    failure is NotFoundException
+  }
+
   override fun completeTask(cmd: CompleteTaskCmd): CompletableFuture<Empty> {
 
     logger.debug { "PROCESS-ENGINE-OPERATON-EMBEDDED-006: completing service task ${cmd.taskId}." }
     return commandExecutor.execute {
-      externalTaskService.complete(
-        cmd.taskId,
-        workerId,
-        cmd.get()
-      )
+      val variables = cmd.get()
+      externalTaskCommandExecutor.execute(cmd.taskId) {
+        externalTaskService.complete(
+          cmd.taskId,
+          workerId,
+          variables
+        )
+      }
+      failureRetrySupplier.clear(cmd.taskId)
       subscriptionRepository.deactivateSubscriptionForTask(cmd.taskId)?.apply {
         withThreadContextClassLoader(termination) {
           termination.accept(TaskInformation(cmd.taskId, emptyMap()).withReason(TaskInformation.COMPLETE))
@@ -44,13 +57,17 @@ class OperatonServiceTaskCompletionApiImpl(
   override fun completeTaskByError(cmd: CompleteTaskByErrorCmd): CompletableFuture<Empty> {
     logger.debug { "PROCESS-ENGINE-OPERATON-EMBEDDED-008: throwing error ${cmd.errorCode} in service task ${cmd.taskId}." }
     return commandExecutor.execute {
-      externalTaskService.handleBpmnError(
-        cmd.taskId,
-        workerId,
-        cmd.errorCode,
-        cmd.errorMessage,
-        cmd.get()
-      )
+      val variables = cmd.get()
+      externalTaskCommandExecutor.execute(cmd.taskId) {
+        externalTaskService.handleBpmnError(
+          cmd.taskId,
+          workerId,
+          cmd.errorCode,
+          cmd.errorMessage,
+          variables
+        )
+      }
+      failureRetrySupplier.clear(cmd.taskId)
       subscriptionRepository.deactivateSubscriptionForTask(cmd.taskId)?.apply {
         withThreadContextClassLoader(termination) {
           termination.accept(TaskInformation(cmd.taskId, emptyMap()).withReason(TaskInformation.COMPLETE))
@@ -64,16 +81,21 @@ class OperatonServiceTaskCompletionApiImpl(
   override fun failTask(cmd: FailTaskCmd): CompletableFuture<Empty> {
     logger.debug { "PROCESS-ENGINE-OPERATON-EMBEDDED-010: failing service task ${cmd.taskId}." }
     return commandExecutor.execute {
-      val (retries, retryTimeoutInSeconds) = failureRetrySupplier.apply(cmd.taskId)
-      val retryTimeoutInMillis = cmd.retryBackoff?.toMillis() ?: retryTimeoutInSeconds * 1000
-      externalTaskService.handleFailure(
-        cmd.taskId,
-        workerId,
-        cmd.reason,
-        cmd.errorDetails,
-        cmd.retryCount ?: retries,
-        retryTimeoutInMillis
-      )
+      val retry = if (cmd.retryCount == null) failureRetrySupplier.apply(cmd.taskId) else null
+      val retries = cmd.retryCount ?: checkNotNull(retry).retryCount
+      val retryTimeoutInMillis = cmd.retryBackoff?.toMillis()
+        ?: (retry?.retryTimeout ?: failureRetrySupplier.retryTimeout(cmd.taskId)) * 1000
+      externalTaskCommandExecutor.execute(cmd.taskId) {
+        externalTaskService.handleFailure(
+          cmd.taskId,
+          workerId,
+          cmd.reason,
+          cmd.errorDetails,
+          retries,
+          retryTimeoutInMillis
+        )
+      }
+      if (retries == 0) failureRetrySupplier.clear(cmd.taskId)
       subscriptionRepository.deactivateSubscriptionForTask(cmd.taskId)?.apply {
         withThreadContextClassLoader(termination) {
           termination.accept(TaskInformation(cmd.taskId, emptyMap()).withReason(TaskInformation.COMPLETE))

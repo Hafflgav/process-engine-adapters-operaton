@@ -2,6 +2,7 @@ package dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.delivery.s
 
 import dev.bpmcrafters.processengineapi.CommonRestrictions
 import dev.bpmcrafters.processengineapi.adapter.operaton.common.threading.withThreadContextClassLoader
+import dev.bpmcrafters.processengineapi.adapter.operaton.common.task.ExternalTaskNotFoundException
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.delivery.ServiceTaskDelivery
 import dev.bpmcrafters.processengineapi.impl.task.SubscriptionRepository
 import dev.bpmcrafters.processengineapi.impl.task.TaskSubscriptionHandle
@@ -53,8 +54,13 @@ class SubscribingServiceTaskDelivery(
                     }
                     logger.debug { "PROCESS-ENGINE-OPERATON-REMOTE-032: successfully delivered service task ${externalTask.id}." }
                   } catch (e: Exception) {
+                    val taskId = externalTask.id
+                    if (ExternalTaskNotFoundException.matches(e, taskId)) {
+                      return@handler
+                    }
                     val jobRetries: Int = externalTask.retries?.minus(1) ?: retries
-                    logger.error { "PROCESS-ENGINE-OPERATON-REMOTE-033: failing delivering task ${externalTask.id}: ${e.message}" }
+                    val failureMessage = "PROCESS-ENGINE-OPERATON-REMOTE-033: failing delivering task ${externalTask.id}: ${e.message}"
+                    if (jobRetries > 0) logger.warn(e) { failureMessage } else logger.error(e) { failureMessage }
                     externalTaskService.handleFailure(
                       externalTask.id,
                       "Error delivering external task",
@@ -63,7 +69,7 @@ class SubscribingServiceTaskDelivery(
                       retryTimeoutInSeconds * 1000 // millis
                     )
                     cleanupFailedDelivery(externalTask.id)
-                    logger.error { "PROCESS-ENGINE-OPERATON-REMOTE-034: successfully failed delivering task ${externalTask.id}: ${e.message}" }
+                    logger.debug { "PROCESS-ENGINE-OPERATON-REMOTE-034: successfully failed delivering task ${externalTask.id}: ${e.message}" }
                   }
                 } else {
                   // put it back

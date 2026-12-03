@@ -2,6 +2,7 @@ package dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.delivery.p
 
 import dev.bpmcrafters.processengineapi.CommonRestrictions
 import dev.bpmcrafters.processengineapi.adapter.operaton.common.threading.withThreadContextClassLoader
+import dev.bpmcrafters.processengineapi.adapter.operaton.common.task.ExternalTaskNotFoundException
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.process.ProcessDefinitionMetaDataResolver
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.delivery.RefreshableDelivery
 import dev.bpmcrafters.processengineapi.adapter.operaton.remote.task.delivery.ServiceTaskDelivery
@@ -135,9 +136,14 @@ class PullServiceTaskDelivery(
         logger.debug { "PROCESS-ENGINE-OPERATON-REMOTE-032: successfully delivered service task ${lockedTask.id}." }
         metrics.incrementCompletedTasksCounter(lockedTask.topicName!!)
       } catch (e: Exception) {
-        logger.error { "PROCESS-ENGINE-OPERATON-REMOTE-033: failing delivering task ${lockedTask.id}: ${e.message}" }
-        metrics.incrementFailedTasksCounter(lockedTask.topicName!!)
+        val taskId = lockedTask.id!!
+        if (ExternalTaskNotFoundException.matches(e, taskId)) {
+          return@Callable
+        }
         val jobRetries: Int = lockedTask.retries?.minus(1) ?: retries
+        val failureMessage = "PROCESS-ENGINE-OPERATON-REMOTE-033: failing delivering task ${lockedTask.id}: ${e.message}"
+        if (jobRetries > 0) logger.warn(e) { failureMessage } else logger.error(e) { failureMessage }
+        metrics.incrementFailedTasksCounter(lockedTask.topicName!!)
         externalTaskApiClient.handleFailure(
           lockedTask.id,
           ExternalTaskFailureDto().apply {
@@ -149,7 +155,7 @@ class PullServiceTaskDelivery(
           }
         )
         cleanupFailedDelivery(lockedTask.id!!)
-        logger.error { "PROCESS-ENGINE-OPERATON-REMOTE-034: successfully failed delivering task ${lockedTask.id}: ${e.message}" }
+        logger.debug { "PROCESS-ENGINE-OPERATON-REMOTE-034: successfully failed delivering task ${lockedTask.id}: ${e.message}" }
       } finally {
         metrics.recordTaskExecutionTime(lockedTask.topicName!!, Duration.between(start, OffsetDateTime.now()))
       }
@@ -161,7 +167,6 @@ class PullServiceTaskDelivery(
   internal fun toTaskInformation(lockedTask: LockedExternalTaskDto) = lockedTask.toTaskInformation(processDefinitionMetaDataResolver)
 
   internal fun cleanUpTerminatedTasks() {
-    // TODO Implement metrics
     // retrieve external tasks locked for configured worker id
     val stillLockedTasksResult = externalTaskApiClient.queryExternalTasks(
       null,

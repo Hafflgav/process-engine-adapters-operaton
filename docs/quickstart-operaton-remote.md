@@ -32,6 +32,9 @@ delivery (`remote_subscribed`):
 </dependencies>
 ```
 
+Declare `org.springframework.boot:spring-boot-starter-validation` in your application if you use Bean Validation.
+The adapter declares it as an optional dependency.
+
 The community REST client is built for Camunda 7; it works against Operaton because Operaton exposes a
 Camunda-7-compatible REST API under `/engine-rest`.
 
